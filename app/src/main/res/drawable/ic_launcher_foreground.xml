@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phone outline with three glowing edge sections -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- phone body -->
+    <path
+        android:fillColor="#17171F"
+        android:strokeColor="#3A3A48"
+        android:strokeWidth="2"
+        android:pathData="M42,30 L66,30 Q72,30 72,36 L72,72 Q72,78 66,78 L42,78 Q36,78 36,72 L36,36 Q36,30 42,30 Z" />
+    <!-- right top: green -->
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M71,36 L74,36 L74,46 L71,46 Z" />
+    <!-- left middle: pink -->
+    <path
+        android:fillColor="#EC4899"
+        android:pathData="M34,49 L37,49 L37,59 L34,59 Z" />
+    <!-- right bottom: purple -->
+    <path
+        android:fillColor="#A78BFA"
+        android:pathData="M71,62 L74,62 L74,72 L71,72 Z" />
+    <!-- soft halos -->
+    <path
+        android:fillColor="#3322C55E"
+        android:pathData="M74,34 L78,36 L78,46 L74,48 Z" />
+    <path
+        android:fillColor="#33EC4899"
+        android:pathData="M34,47 L30,49 L30,59 L34,61 Z" />
+    <path
+        android:fillColor="#33A78BFA"
+        android:pathData="M74,60 L78,62 L78,72 L74,74 Z" />
+</vector>
