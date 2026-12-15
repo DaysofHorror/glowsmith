@@ -35,4 +35,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete latest --cleanup-tag -y || true
-          gh release create latest
+              gh release create latest Glowsmith.apk --title "Glowsmith (latest build)" --notes "Built from ${GITHUB_SHA::7}"
