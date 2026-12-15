@@ -120,6 +120,21 @@ class MainActivity : Activity() {
         look.addView(slider("Thickness", 6, 40, Prefs.thicknessDp(c), { "$it" }) {
             Prefs.setThicknessDp(c, it)
         })
+
+        val peekRow = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, Ui.dp(c, 16), 0, 0)
+        }
+        val peekText = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        peekText.addView(Ui.text(c, "Tap to peek", 14f, Ui.TEXT))
+        peekText.addView(Ui.text(c, "Tap a glow to read the message. Swipe up or down along it to clear.", 12.5f, Ui.MUTED))
+        peekRow.addView(peekText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        peekRow.addView(Switch(c).apply {
+            isChecked = Prefs.peekOn(c)
+            setOnCheckedChangeListener { _, on -> Prefs.setPeekOn(c, on) }
+        })
+        look.addView(peekRow)
         col.addView(look)
 
         // Apps title + search
@@ -318,7 +333,17 @@ class MainActivity : Activity() {
     private fun runDemo() {
         if (needOverlay()) return
         val h = android.os.Handler(mainLooper)
-        GlowOverlay.show(this, AppGlow(true, 0xFF25D366.toInt(), Zone.TOP, Side.RIGHT), null)
+        val sample = NotifInfo(
+            pkg = packageName,
+            key = null,
+            appLabel = "Glowsmith",
+            title = "This is a peek",
+            text = "Tap a glow to read the message without leaving what you're doing. " +
+                "Swipe up or down along the glow to clear it.",
+            contentIntent = null,
+            autoCancel = false
+        )
+        GlowOverlay.show(this, AppGlow(true, 0xFF25D366.toInt(), Zone.TOP, Side.RIGHT), sample)
         h.postDelayed({
             GlowOverlay.show(this, AppGlow(true, 0xFFEC4899.toInt(), Zone.MIDDLE, Side.LEFT), null)
         }, 500)

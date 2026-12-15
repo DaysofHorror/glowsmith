@@ -47,6 +47,10 @@ object Prefs {
     fun thicknessDp(c: Context): Int = sp(c).getInt("thickness", 14)
     fun setThicknessDp(c: Context, v: Int) = sp(c).edit().putInt("thickness", v).apply()
 
+    /** Tap a glow to peek at the message, swipe along it to clear. */
+    fun peekOn(c: Context): Boolean = sp(c).getBoolean("peek", true)
+    fun setPeekOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("peek", v).apply()
+
     // ---- per-app settings ----
 
     fun getApp(c: Context, pkg: String): AppGlow? {

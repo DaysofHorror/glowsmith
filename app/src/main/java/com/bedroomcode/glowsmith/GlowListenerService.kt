@@ -11,7 +11,30 @@ import android.service.notification.StatusBarNotification
  */
 class GlowListenerService : NotificationListenerService() {
 
+    companion object {
+        /** The running listener, so the peek card can clear notifications. */
+        @Volatile
+        var instance: GlowListenerService? = null
+            private set
+    }
+
     private val alerted = HashSet<String>()
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        instance = this
+    }
+
+    override fun onListenerDisconnected() {
+        instance = null
+        GlowOverlay.hideAll()
+        super.onListenerDisconnected()
+    }
+
+    override fun onDestroy() {
+        instance = null
+        super.onDestroy()
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (!Prefs.masterOn(this)) return
@@ -36,20 +59,40 @@ class GlowListenerService : NotificationListenerService() {
 
         alerted.add(sbn.key)
 
-        // v1 lights the edge while the screen is on
+        // v1.1 lights the edge while the screen is on
         val pm = getSystemService(PowerManager::class.java)
         if (pm != null && !pm.isInteractive) return
 
-        GlowOverlay.show(this, glow, sbn.packageName)
+        GlowOverlay.show(this, glow, buildInfo(sbn, n))
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         alerted.remove(sbn.key)
-        GlowOverlay.hidePackage(sbn.packageName)
+        GlowOverlay.hideKey(sbn.key)
     }
 
-    override fun onListenerDisconnected() {
-        GlowOverlay.hideAll()
-        super.onListenerDisconnected()
+    private fun buildInfo(sbn: StatusBarNotification, n: Notification): NotifInfo {
+        val ex = n.extras
+        val title = ex?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+            ?: ex?.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()
+            ?: ""
+        val text = (ex?.getCharSequence(Notification.EXTRA_BIG_TEXT)
+            ?: ex?.getCharSequence(Notification.EXTRA_TEXT))?.toString() ?: ""
+        val label = try {
+            packageManager.getApplicationLabel(
+                packageManager.getApplicationInfo(sbn.packageName, 0)
+            ).toString()
+        } catch (_: Exception) {
+            sbn.packageName
+        }
+        return NotifInfo(
+            pkg = sbn.packageName,
+            key = sbn.key,
+            appLabel = label,
+            title = title,
+            text = text,
+            contentIntent = n.contentIntent,
+            autoCancel = n.flags and Notification.FLAG_AUTO_CANCEL != 0
+        )
     }
 }
