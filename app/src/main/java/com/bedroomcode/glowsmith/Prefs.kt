@@ -14,7 +14,8 @@ data class AppGlow(
     val enabled: Boolean,
     val color: Int,
     val zone: Zone,
-    val side: Side
+    val side: Side,
+    val tone: String = ""   // "" = default tone, see Tones
 )
 
 object Prefs {
@@ -51,6 +52,22 @@ object Prefs {
     fun peekOn(c: Context): Boolean = sp(c).getBoolean("peek", true)
     fun setPeekOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("peek", v).apply()
 
+    // ---- sound ----
+
+    fun soundOn(c: Context): Boolean = sp(c).getBoolean("sound", true)
+    fun setSoundOn(c: Context, v: Boolean) = sp(c).edit().putBoolean("sound", v).apply()
+
+    /** 0..100 */
+    fun toneVolume(c: Context): Int = sp(c).getInt("tone_volume", 60)
+    fun setToneVolume(c: Context, v: Int) = sp(c).edit().putInt("tone_volume", v).apply()
+
+    fun defaultTone(c: Context): String = sp(c).getString("default_tone", null) ?: "builtin:soft_ping"
+    fun setDefaultTone(c: Context, v: String) = sp(c).edit().putString("default_tone", v).apply()
+
+    /** Stay quiet when the phone is on vibrate or silent. */
+    fun quietOnSilent(c: Context): Boolean = sp(c).getBoolean("quiet_silent", true)
+    fun setQuietOnSilent(c: Context, v: Boolean) = sp(c).edit().putBoolean("quiet_silent", v).apply()
+
     // ---- per-app settings ----
 
     fun getApp(c: Context, pkg: String): AppGlow? {
@@ -61,7 +78,8 @@ object Prefs {
                 enabled = o.optBoolean("enabled", false),
                 color = o.optInt("color", defaultColor(pkg)),
                 zone = Zone.values().getOrElse(o.optInt("zone", 1)) { Zone.MIDDLE },
-                side = Side.values().getOrElse(o.optInt("side", 1)) { Side.RIGHT }
+                side = Side.values().getOrElse(o.optInt("side", 1)) { Side.RIGHT },
+                tone = o.optString("tone", "")
             )
         } catch (e: Exception) {
             null
@@ -74,6 +92,7 @@ object Prefs {
         o.put("color", g.color)
         o.put("zone", g.zone.ordinal)
         o.put("side", g.side.ordinal)
+        o.put("tone", g.tone)
         sp(c).edit().putString(APP_PREFIX + pkg, o.toString()).apply()
     }
 

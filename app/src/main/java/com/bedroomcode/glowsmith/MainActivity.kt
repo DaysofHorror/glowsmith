@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.Drawable
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.PowerManager
@@ -136,6 +137,7 @@ class MainActivity : Activity() {
         })
         look.addView(peekRow)
         col.addView(look)
+        col.addView(buildSoundCard())
 
         // Apps title + search
         val titleRow = LinearLayout(c).apply {
@@ -322,6 +324,162 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Sound
+    // ------------------------------------------------------------------
+
+    private val REQ_TONE = 41
+    private var pendingTone: ((String) -> Unit)? = null
+
+    private fun buildSoundCard(): View {
+        val c = this
+        val box = card()
+        box.addView(Ui.text(c, "Sound", 17f, Ui.TEXT, true))
+
+        val onRow = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, Ui.dp(c, 10), 0, 0)
+        }
+        val onText = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        onText.addView(Ui.text(c, "Play a tone", 14f, Ui.TEXT))
+        onText.addView(Ui.text(c, "A soft chime when a glowing app notifies", 12.5f, Ui.MUTED))
+        onRow.addView(onText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        onRow.addView(Switch(c).apply {
+            isChecked = Prefs.soundOn(c)
+            setOnCheckedChangeListener { _, on -> Prefs.setSoundOn(c, on) }
+        })
+        box.addView(onRow)
+
+        box.addView(slider("Tone volume", 5, 100, Prefs.toneVolume(c), { "$it%" }) {
+            Prefs.setToneVolume(c, it)
+        })
+
+        val defRow = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, Ui.dp(c, 14), 0, 0)
+        }
+        val defText = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        defText.addView(Ui.text(c, "Default tone", 14f, Ui.TEXT))
+        val defLabel = Ui.text(c, Tones.label(c, Prefs.defaultTone(c)), 12.5f, Ui.ACCENT, true)
+        defText.addView(defLabel)
+        defRow.addView(defText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val play = Ui.pill(c, "▶", Ui.CARD_HI)
+        play.setOnClickListener { previewTone("") }
+        defRow.addView(play)
+        val change = Ui.pill(c, "Change", Ui.ACCENT, Ui.BG)
+        change.setOnClickListener {
+            openTonePicker(Prefs.defaultTone(c), allowDefault = false) { t ->
+                Prefs.setDefaultTone(c, t)
+                defLabel.text = Tones.label(c, t)
+            }
+        }
+        defRow.addView(change, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { leftMargin = Ui.dp(c, 6) })
+        box.addView(defRow)
+
+        val quietRow = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, Ui.dp(c, 14), 0, 0)
+        }
+        quietRow.addView(Ui.text(c, "Quiet when the phone is on vibrate or silent", 14f, Ui.TEXT),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        quietRow.addView(Switch(c).apply {
+            isChecked = Prefs.quietOnSilent(c)
+            setOnCheckedChangeListener { _, on -> Prefs.setQuietOnSilent(c, on) }
+        })
+        box.addView(quietRow)
+
+        box.addView(Ui.text(c,
+            "Tip: to hear only Glowsmith's tone, set each app's own notification sound to " +
+                "Silent in Settings → Notifications → App notifications.",
+            12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 12), 0, 0) })
+        return box
+    }
+
+    private fun toneText(tone: String): String =
+        if (tone.isEmpty()) "Default (${Tones.label(this, Prefs.defaultTone(this))})"
+        else Tones.label(this, tone)
+
+    private fun previewTone(tone: String) {
+        val t = Tones.resolve(this, tone)
+        if (t == Tones.NONE) {
+            Toast.makeText(this, "No sound", Toast.LENGTH_SHORT).show()
+            return
+        }
+        Tones.play(this, t, Prefs.toneVolume(this).coerceAtLeast(20) / 100f)
+    }
+
+    /** List of tones; tapping one plays it. "Phone's own sounds…" opens Android's sound picker. */
+    private fun openTonePicker(current: String, allowDefault: Boolean, onPick: (String) -> Unit) {
+        val ids = ArrayList<String>()
+        val labels = ArrayList<String>()
+        if (allowDefault) {
+            ids.add("")
+            labels.add("Use default (${Tones.label(this, Prefs.defaultTone(this))})")
+        }
+        ids.add(Tones.NONE)
+        labels.add("No sound")
+        for (b in Tones.BUILTIN) {
+            ids.add("builtin:" + b.id)
+            labels.add(b.label)
+        }
+        val isPhoneSound = current.isNotEmpty() && current != Tones.NONE && !current.startsWith("builtin:")
+        if (isPhoneSound) {
+            ids.add(current)
+            labels.add(Tones.label(this, current))
+        }
+        ids.add("#pick")
+        labels.add("Phone's own sounds…")
+
+        var chosen = ids.indexOf(current).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("Choose a tone")
+            .setSingleChoiceItems(labels.toTypedArray(), chosen) { d, which ->
+                val id = ids[which]
+                if (id == "#pick") {
+                    d.dismiss()
+                    launchPhoneSoundPicker(if (isPhoneSound) current else null, onPick)
+                } else {
+                    chosen = which
+                    previewTone(id)
+                }
+            }
+            .setPositiveButton("Choose") { _, _ -> onPick(ids[chosen]) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun launchPhoneSoundPicker(existing: String?, onPick: (String) -> Unit) {
+        pendingTone = onPick
+        val i = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false)
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Choose a tone")
+        if (existing != null) i.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(existing))
+        try {
+            startActivityForResult(i, REQ_TONE)
+        } catch (e: Exception) {
+            pendingTone = null
+            Toast.makeText(this, "Couldn't open the phone's sound list", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_TONE) return
+        val cb = pendingTone
+        pendingTone = null
+        if (resultCode != RESULT_OK || cb == null) return
+        val uri = data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI) ?: return
+        cb(uri.toString())
     }
 
     private fun needOverlay(): Boolean {
@@ -579,6 +737,33 @@ class MainActivity : Activity() {
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
         col.addView(hueBar)
+
+        // Tone
+        col.addView(Ui.text(c, "Tone", 13f, Ui.MUTED).apply {
+            setPadding(0, Ui.dp(c, 16), 0, Ui.dp(c, 6))
+        })
+        val toneRow = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = Ui.rounded(c, Ui.CARD_HI, 14)
+            setPadding(Ui.dp(c, 14), Ui.dp(c, 8), Ui.dp(c, 8), Ui.dp(c, 8))
+        }
+        val toneLabel = Ui.text(c, toneText(g.tone), 15f, Ui.TEXT)
+        toneRow.addView(toneLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val tonePlay = Ui.pill(c, "▶", Ui.CARD)
+        tonePlay.setOnClickListener { previewTone(g.tone) }
+        toneRow.addView(tonePlay)
+        val toneChange = Ui.pill(c, "Change", Ui.ACCENT, Ui.BG)
+        toneChange.setOnClickListener {
+            openTonePicker(g.tone, allowDefault = true) { t ->
+                g = g.copy(tone = t)
+                toneLabel.text = toneText(t)
+            }
+        }
+        toneRow.addView(toneChange, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { leftMargin = Ui.dp(c, 6) })
+        col.addView(toneRow)
 
         // Buttons
         val btnRow = LinearLayout(c).apply {

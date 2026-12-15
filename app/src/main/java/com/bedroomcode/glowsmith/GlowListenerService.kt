@@ -1,7 +1,9 @@
 package com.bedroomcode.glowsmith
 
 import android.app.Notification
+import android.media.AudioManager
 import android.os.PowerManager
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
@@ -59,6 +61,9 @@ class GlowListenerService : NotificationListenerService() {
 
         alerted.add(sbn.key)
 
+        // Tone plays whether or not the screen is on
+        playTone(sbn.packageName, glow)
+
         // v1.1 lights the edge while the screen is on
         val pm = getSystemService(PowerManager::class.java)
         if (pm != null && !pm.isInteractive) return
@@ -69,6 +74,23 @@ class GlowListenerService : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         alerted.remove(sbn.key)
         GlowOverlay.hideKey(sbn.key)
+    }
+
+    private val lastTone = HashMap<String, Long>()
+
+    private fun playTone(pkg: String, glow: AppGlow) {
+        if (!Prefs.soundOn(this)) return
+        if (Prefs.quietOnSilent(this)) {
+            val am = getSystemService(AudioManager::class.java)
+            if (am != null && am.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        }
+        val tone = Tones.resolve(this, glow.tone)
+        if (tone == Tones.NONE) return
+        // Don't chime over and over when a chat sends a burst of messages
+        val now = SystemClock.elapsedRealtime()
+        if (now - (lastTone[pkg] ?: 0L) < 2500L) return
+        lastTone[pkg] = now
+        Tones.play(this, tone, Prefs.toneVolume(this) / 100f)
     }
 
     private fun buildInfo(sbn: StatusBarNotification, n: Notification): NotifInfo {
